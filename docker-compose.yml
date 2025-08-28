@@ -1,0 +1,163 @@
+services:
+  # Frontend (exposed to internet)
+  frontend-service:
+    build: ./services/frontend
+    container_name: frontend-service
+    environment:
+      BACKEND_API: http://backend-api:5000
+    ports:
+      - "3001:3000"        # external port 80 -> container 3000
+    depends_on:
+      - backend-api
+    networks:
+      - internal
+    restart: unless-stopped
+
+  # Backend API (internal)
+  backend-api:
+    build: ./services/backend
+    container_name: backend-api
+    environment:
+      MONGO_URI: mongodb://mongo:27017/whatsapp
+      KAFKA_BROKER: kafka:9092
+      SMTP_HOST: mailhog
+      SMTP_PORT: 1025
+    ports:
+      - "5000:5000"      # API endpoint
+    depends_on:
+      - mongo
+      - kafka
+      - whatsapp-service
+      - mailhog
+    networks:
+      - internal
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # MongoDB (internal)
+  mongo:
+    image: mongo:6
+    container_name: mongo
+    ports:
+      - "27017:27017"    # optional for dev only
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - internal
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongo", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  kafka:
+    image: bitnami/kafka:latest
+    container_name: kafka
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_CFG_PROCESS_ROLES: broker,controller
+      KAFKA_CFG_NODE_ID: 1
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER 
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    networks:
+      - internal
+    restart: unless-stopped
+    volumes:
+      - kafka_data:/bitnami/kafka
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      retries: 5
+  # WhatsApp Service (internal)
+  whatsapp-service:
+    build: ./services/whatsapp
+    container_name: whatsapp-service
+    environment:
+      MONGO_URI: mongodb://mongo:27017/whatsapp
+      KAFKA_BROKER: kafka:9092
+      PORT: 3000
+    depends_on:
+      - kafka
+      - mongo
+    ports:
+      - "3000:3000"      # internal API, backend calls this
+    networks:
+      - internal
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # MailHog (for dev SMTP testing)
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: mailhog
+    ports:
+      - "1025:1025"      # SMTP port
+      - "8025:8025"      # Web UI for viewing emails
+    networks:
+      - internal
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3002:3000"       # Grafana UI
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - loki
+    networks:
+      - internal
+    restart: unless-stopped
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+  # Loki (log storage)
+  loki:
+    image: grafana/loki:latest
+    container_name: loki
+    ports:
+      - "3100:3100"       # Loki API
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - internal
+    restart: unless-stopped
+    volumes:
+      - ./loki-config.yml:/etc/loki/local-config.yaml
+
+  # Promtail (ships logs to Loki)
+  promtail:
+    image: grafana/promtail:latest
+    container_name: promtail
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/log:/var/log
+      - ./promtail-config.yml:/etc/promtail/config.yaml
+    command: -config.file=/etc/promtail/config.yaml
+    networks:
+      - internal
+    restart: unless-stopped
+# Volumes for data persistence
+volumes:
+  mongo_data:
+  grafana_data:
+  kafka_data:
+
+# Define internal network
+networks:
+  internal:
+    driver: bridge

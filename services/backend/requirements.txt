@@ -1,0 +1,5 @@
+fastapi
+uvicorn[standard]
+python-json-logger
+PyJWT
+confluent-kafka
