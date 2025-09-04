@@ -1,23 +1,32 @@
-#!/bin/bash
-# scripts/clean.sh - Windows Git Bash compatible
+#!/usr/bin/env bash
+# scripts/clean.sh - Linux-compatible Docker + port cleanup
 
-PORTS=(3000 5000 9092 2181 8025 27017)
+set -e  # exit on errors
+
+echo "Removing .env..."
+rm -rf ./services/backend/.env
+rm -rf ./services/frontend/.env
+rm -rf ./services/whatsapp/.env
+
+# List of ports to free
+PORTS=(3000 5000 9092 2181 8025 27017 8083)
 
 echo "Checking and freeing up ports..."
 for PORT in "${PORTS[@]}"; do
-  echo "Checking port $PORT..."
-  # Feed netstat lines for this port
-  while read -r line; do
-    PID=$(echo $line | awk '{print $5}')
-    if [[ "$PID" != "" ]]; then
-      echo "Port $PORT is in use by PID $PID"
-      taskkill //PID "$PID" //F || echo "Failed to kill PID $PID (may require admin)"
+    echo "Checking port $PORT..."
+    # Find PIDs listening on the port
+    PIDS=$(lsof -ti tcp:"$PORT" || true)
+    if [[ -n "$PIDS" ]]; then
+        echo "Port $PORT is in use by PID(s): $PIDS"
+        echo "$PIDS" | xargs -r kill -9
+        echo "Killed processes on port $PORT"
+    else
+        echo "Port $PORT is free"
     fi
-  done < <(netstat -ano | findstr ":$PORT" | findstr LISTENING)
 done
 
 echo "Stopping Docker Compose containers..."
-docker-compose down
+docker-compose down -v
 
 echo "Removing stopped containers..."
 docker container prune -f

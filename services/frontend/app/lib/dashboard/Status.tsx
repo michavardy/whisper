@@ -109,13 +109,13 @@ export default function Status({ setDashboardState, setSelectedDevice, isConnect
         <tbody>
           {devices.map((device, idx) => {
             const disconnected = device.status?.toLowerCase() === "disconnected";
-            const connected = device.status?.toLowerCase() === "connected";
+            const open = device.status?.toLowerCase() === "open";
 
             return (
               <tr key={idx} className="hover:bg-gray-50">
                 <td className="px-6 py-3 text-gray-900">{device.child_name}</td>
 
-                <td className={`px-6 py-3 ${disconnected ? "text-gray-400" : connected ? "text-green-600 font-semibold" : "text-grey-900"
+                <td className={`px-6 py-3 ${disconnected ? "text-gray-400" : open ? "text-green-600 font-semibold" : "text-grey-900"
                   }`}>
                   {device.status || "Online"}
                 </td>

@@ -3,12 +3,14 @@ from datetime import datetime
 import sys
 import json
 from pathlib import Path
-
+import os
 sys.path.append(str(Path.cwd()))
 from src.logging import get_logger
-import os
+from dotenv import load_dotenv
+load_dotenv()
+
 logger = get_logger("backend-api")
-BROKER = "localhost:9092"
+BROKER = os.getenv("KAFKA_BROKER", "kafka:9092")
 RAW_TOPIC = "whatsapp-messages"
 GROUP_ID = "backend6"
 

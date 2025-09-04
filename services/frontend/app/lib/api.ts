@@ -1,7 +1,6 @@
 import type * as ApiTypes from "./types";
 
-const API_BASE = "http://127.0.0.1:8000";
-const WHATSAPP_API_BASE = "http:/127.0.0.1:3006";
+const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API || "http://localhost:5000";
 
 export async function disconnectDevice(child_name: string, parent_email: string) {
   const token = localStorage.getItem("token");

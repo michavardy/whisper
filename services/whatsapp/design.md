@@ -43,3 +43,12 @@ Bridge between WhatsApp (Baileys), WebSockets, and Kafka.
 - In each process, open N sockets (say 100–200 to start).
 - Use a load balancer (sticky sessions) to distribute sockets across processes.
 - Monitor CPU + memory. Increase N until latency or memory usage becomes too high.
+
+# WebSocketObject Design
+## attributes
+id: uuid
+parent_email: email
+child_name: str
+auth: null
+
+## methods

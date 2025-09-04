@@ -1,9 +1,18 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -e
 
-echo "🔍 Checking health of all docker-compose services..."
+# Color definitions
+GREEN=$(tput setaf 2)
+RED=$(tput setaf 1)
+YELLOW=$(tput setaf 3)
+BOLD=$(tput bold)
+RESET=$(tput sgr0)
 
-# Get all container names from docker-compose
+echo "${BOLD}================ Docker Compose Health Report ================${RESET}"
+printf "%-25s %-15s %s\n" "CONTAINER" "STATUS" "LAST LOGS"
+printf "%-25s %-15s %s\n" "---------" "------" "---------"
+
+# Get all container IDs from docker-compose
 containers=$(docker-compose ps -q)
 
 if [ -z "$containers" ]; then
@@ -16,13 +25,21 @@ for container in $containers; do
   name=$(docker inspect --format='{{.Name}}' "$container" | sed 's#/##')
   health=$(docker inspect --format='{{.State.Health.Status}}' "$container" 2>/dev/null || echo "no healthcheck")
 
-  if [ "$health" == "healthy" ]; then
-    echo "✅ $name is healthy"
-  elif [ "$health" == "unhealthy" ]; then
-    echo "❌ $name is unhealthy!"
-    # Optional: show last few logs
-    docker logs --tail 10 "$container"
-  else
-    echo "⚠️ $name has no healthcheck defined (status: $health)"
-  fi
+  last_logs=$(docker logs --tail 5 "$container" 2>/dev/null | tr '\n' ' ')
+
+  case "$health" in
+    healthy)
+      status="${GREEN}healthy${RESET}"
+      ;;
+    unhealthy)
+      status="${RED}unhealthy${RESET}"
+      ;;
+    *)
+      status="${YELLOW}no healthcheck${RESET}"
+      ;;
+  esac
+
+  printf "%-25s %-15s %s\n" "$name" "$status" "$last_logs"
 done
+
+echo "${BOLD}==============================================================${RESET}"

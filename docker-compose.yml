@@ -1,5 +1,5 @@
 services:
-  # Frontend (exposed to internet)
+  
   frontend-service:
     build: ./services/frontend
     container_name: frontend-service
@@ -65,9 +65,9 @@ services:
       KAFKA_CFG_PROCESS_ROLES: broker,controller
       KAFKA_CFG_NODE_ID: 1
       KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
       KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER 
-      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       ALLOW_PLAINTEXT_LISTENER: "yes"
     networks:
       - internal
@@ -75,7 +75,7 @@ services:
     volumes:
       - kafka_data:/bitnami/kafka
     healthcheck:
-      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "kafka:9092"]
       interval: 10s
       retries: 5
   # WhatsApp Service (internal)
@@ -90,7 +90,7 @@ services:
       - kafka
       - mongo
     ports:
-      - "3000:3000"      # internal API, backend calls this
+      - "8083:8083"      # internal API, backend calls this
     networks:
       - internal
     restart: unless-stopped
@@ -132,7 +132,9 @@ services:
     container_name: loki
     ports:
       - "3100:3100"       # Loki API
-    command: -config.file=/etc/loki/local-config.yaml
+    command: 
+      -config.file=/etc/loki/local-config.yaml
+      -validation.allow-structured-metadata=false
     networks:
       - internal
     restart: unless-stopped

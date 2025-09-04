@@ -1,20 +1,21 @@
-# Use lightweight Node image
+# Use Node 20 Alpine
 FROM node:20-alpine
 
 # Set working directory
 WORKDIR /app
 
-# Copy source code first
-COPY ./src ./
+# Install git (needed by some npm packages)
+RUN apk add --no-cache git bash
 
-# Copy package.json (and optionally package-lock.json if you have it)
-COPY package.json ./
+# Copy package.json and lockfile, install all dependencies
+COPY package.json package-lock.json ./
+RUN npm ci
 
-# Install dependencies
-RUN npm install
+# Copy all source code and tsconfig
+COPY . .
 
-# Expose the service port
+# Expose port
 EXPOSE 3000
 
-# Start the app
-CMD ["node", "index.js"]
+# Run server directly with ts-node (like dev)
+CMD ["node", "--loader", "ts-node/esm", "src/server.ts"]

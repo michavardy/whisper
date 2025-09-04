@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import jwt  # pip install PyJWT
 import sys
 from pathlib import Path
+import os
 sys.path.append(str(Path.cwd()))
 from src.models import ParentRegistration, ParentLogin, Device, DeviceQrCode, Creds
 from src.clients.mongo import MongoDB
@@ -14,20 +15,26 @@ import qrcode
 import io
 import base64
 import shutil
+from dotenv import load_dotenv
 
 
+env_path =   Path.cwd().parent.parent / ".env"
+load_dotenv(dotenv_path=env_path)
 app = FastAPI()
 mongo_client = MongoDB()
 logger = get_logger("backend-api")
-SECRET_KEY = "your_secret_key_here"
+SECRET_KEY = os.getenv("JWT_SECRET", "default_secret_key")
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 60))
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60  # 1 hour TTL
 security = HTTPBearer()
 
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],       # allow your frontend
+    allow_origins=[
+        "http://localhost:3001",
+        "http://frontend-service:3000"
+        ],       # allow your frontend
     allow_credentials=True,
     allow_methods=["*"],         # allow GET, POST, OPTIONS, etc.
     allow_headers=["*"],         # allow any headers
@@ -115,8 +122,10 @@ def generate_qr_code_base64(child_name: str) -> str:
 
 @app.post("/disconnect_device")
 def disconnect_device(device_details: DeviceQrCode = Body(...), email: str = Depends(get_current_user)):
-    logger.info("Disconnecting device", extra={"data": device_details.dict()})
+    logger.info("Disconnecting device")
+    device = mongo_client.find_device_by_child_name_and_parent_email(child_name=device_details.child_name, parent_email=device_details.parent_email,)
     mongo_client.update_device_status(child_name=device_details.child_name, parent_email=device_details.parent_email, status="disconnected")
+    mongo_client.remove_all_auth_docs_for_auth_id(device.get('auth_id',None))
     return {"status": "ok"}
 
 @app.delete("/delete_device")
@@ -134,8 +143,9 @@ def new_device(device: Device, email: str = Depends(get_current_user)):
         #raise HTTPException(status_code=400, detail="Device already exists")
     else:
         mongo_client.insert_device(device.dict())
-    qr_code = generate_qr_code_base64(device.child_name)
-    return {"status": "ok", "qr_code": qr_code}
+    #qr_code = generate_qr_code_base64(device.child_name)
+    #return {"status": "ok", "qr_code": qr_code}
+    return {"status":"ok"}
 
 @app.get("/devices")
 def get_devices(email: str = Depends(get_current_user)):

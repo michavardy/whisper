@@ -3,3 +3,7 @@ uvicorn[standard]
 python-json-logger
 PyJWT
 confluent-kafka
+pydantic[email]
+pymongo
+qrcode
+python-dotenv

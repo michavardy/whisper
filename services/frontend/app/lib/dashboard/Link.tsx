@@ -1,101 +1,74 @@
 "use client";
 
 import React from "react";
+import { QRCodeCanvas } from "qrcode.react";
 
 interface LinkProps {
     device: { parent_email: string; child_name: string };
     setDashboardState: (state: "status" | "addDevice" | "profiles" | "settings" | "link") => void;
 }
 
-interface WSProps {
-    onQR: (qr: string | null) => void;          // callback for QR code
-    onStatus: (status: string) => void;         // callback for status updates
-    parentEmail: string;                         // parent email
-    childName: string;                           // child name
-    setDashboardState: (state: "status" | "addDevice" | "profiles" | "settings" | "link") => void;
-    setIsConnectedStatus: (status: { parentEmail: string; childName: string; status: string }[]) => void;
-}
+export default function Link({ device, setDashboardState }: LinkProps) {
+    const [status, setStatus] = React.useState("Loading...");
+    const [qr, setQR] = React.useState<string | null>(null);
+    const token = localStorage.getItem("token");
 
-function WS({ onQR, onStatus, parentEmail, childName, setDashboardState, setIsConnectedStatus }: WSProps) {
     React.useEffect(() => {
-        const ws = new WebSocket("ws://localhost:3006");
+        const wsUrl = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8083"; // fallback for dev
+        const ws = new WebSocket(wsUrl);
 
         ws.onopen = () => {
-            console.log("WebSocket connected");
-            onStatus("Connected to backend, waiting for QR...");
-            ws.send(JSON.stringify({ type: "metadata", parentEmail, childName }));
+            console.log("connected to server");
+            ws.send(JSON.stringify({
+                action: "auth",
+                token,
+                email: device.parent_email,
+            }))
+
+            ws.send(
+                JSON.stringify({
+                    action: "getQR",
+                    name: device.child_name,
+                    email: device.parent_email,
+                })
+            );
         };
 
         ws.onmessage = (event) => {
-            try {
-                const data = JSON.parse(event.data);
-                if (data.qr) {
-                    onQR(data.qr);
-                    onStatus("Scan QR Code");
-                }
-                if (data.status == "connected") {
-                    console.log("WhatsApp Connected ✅");
-                    onQR(null);
-                    setIsConnectedStatus(prev => [
-                        ...prev,
-                        { parentEmail: parentEmail, childName: childName, status: "connected" }
-                    ]);
+            const parsed = JSON.parse(event.data);
+            console.log(`received from server: ${JSON.stringify(parsed)}`);
+
+            if (parsed?.action === "emitQR") {
+                setQR(parsed.qr);
+            }
+
+            if (parsed?.action === "statusUpdate") {
+                if (parsed.status === "open") {
+                    setStatus("connected");
+                    setDashboardState("status");
+                } else if (parsed.status === "close") {
+                    setStatus("disconnected");
                     setDashboardState("status");
                 }
-                if (data.message) {
-                    console.log("Message from WA:", data.message);
-                    if (data.message === "connected") {
-                        onQR(null);
-                        setIsConnectedStatus(true);
-                        setDashboardState("status");
-                    }
-                }
-            } catch (err) {
-                console.error("Invalid WS message:", err);
-                onStatus("Error parsing message");
             }
         };
 
-        ws.onerror = (err) => {
-            console.error("WebSocket error:", err);
-            onStatus("WebSocket error");
-        };
-
         ws.onclose = () => {
-            console.log("WebSocket closed");
+            console.log("web socket closed");
         };
+    }, [device.child_name, device.parent_email, setDashboardState]);
 
-        return () => ws.close();
-    }, [onQR, onStatus, parentEmail, childName]);
-
-    return null;
-}
-
-export default function Link({ device, setDashboardState, setIsConnectedStatus }: LinkProps) {
-    const [status, setStatus] = React.useState("Loading...");
-    const [qr, setQR] = React.useState<string | null>(null);
 
     return (
         <div className="flex flex-col items-center mt-10">
             <h1 className="text-2xl font-semibold mb-6 text-gray-900 text-center">
                 {status}
             </h1>
-
-            <WS
-                onQR={setQR}
-                onStatus={setStatus}
-                parentEmail={device.parent_email}
-                childName={device.child_name}
-                setDashboardState={setDashboardState}
-                setIsConnectedStatus={setIsConnectedStatus}
-            />
-
             {/* QR Code or Waiting Animation */}
             {qr ? (
-                <img
-                    src={qr}
-                    alt="QR Code"
-                    className="w-64 h-64 mb-6"
+                <QRCodeCanvas
+                    value={qr}   // just the raw string payload
+                    size={256}
                 />
             ) : (
                 <div className="flex flex-col items-center mb-6">
@@ -116,5 +89,5 @@ export default function Link({ device, setDashboardState, setIsConnectedStatus }
                 Back
             </button>
         </div>
-    );
+    )
 }
