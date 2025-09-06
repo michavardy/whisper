@@ -140,6 +140,8 @@ services:
     restart: unless-stopped
     volumes:
       - ./loki-config.yml:/etc/loki/local-config.yaml
+      - ./loki-data:/var/loki         
+    user: "0:0"
 
   # Promtail (ships logs to Loki)
   promtail:

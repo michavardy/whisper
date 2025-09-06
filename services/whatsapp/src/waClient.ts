@@ -69,18 +69,34 @@ export class WhatsAppClient {
                 if (lastDisconnect?.error && "output" in lastDisconnect.error) {
                     reason = (lastDisconnect.error as Boom).output.statusCode;
                 }
-                console.log(`❌ Connection closed: ${lastDisconnect?.error?.message || reason}`);
-                //this.ws.send(JSON.stringify({ action: "statusUpdate", "status": connection }))
+
+                const errorMessage = lastDisconnect?.error?.message || "unknown";
+                console.log(`❌ Connection closed: ${errorMessage} (${reason ?? "no statusCode"})`);
+
+                // Decide retry strategy
+                const isStreamError =
+                    errorMessage.includes("Stream Errored") ||
+                    (reason && reason >= 500); // e.g. 503
+
                 if (reason === DisconnectReason.loggedOut) {
                     console.log("⚠️ Logged out. Please delete auth data and scan QR again.");
-                } else if ((reason === DisconnectReason.restartRequired || !reason) && retries < MAX_RETRIES) {
-                    retries++
-                    console.log(
-                        `🔄 Restart required, reconnecting in ${RETRY_DELAY / 1000}s... (${retries + 1}/${MAX_RETRIES})`
-                    );
-                    setTimeout(() => void this.connect(), RETRY_DELAY)
+                } else if (
+                    reason === DisconnectReason.restartRequired ||
+                    isStreamError ||
+                    !reason
+                ) {
+                    if (retries < MAX_RETRIES) {
+                        retries++;
+                        const delay = RETRY_DELAY * retries; // simple backoff
+                        console.log(
+                            `🔄 Recoverable error, reconnecting in ${delay / 1000}s... (attempt ${retries}/${MAX_RETRIES})`
+                        );
+                        setTimeout(() => void this.connect(), delay);
+                    } else {
+                        console.log("⚠️ Max retries reached. Giving up.");
+                    }
                 } else {
-                    console.log("⚠️ Max retries reached or non-recoverable. Giving up.");
+                    console.log("⚠️ Non-recoverable error, not retrying.");
                 }
             }
         })
@@ -104,7 +120,7 @@ export class WhatsAppClient {
                     await this.kafkaClient.send("whatsapp_messages", {
                         child_name: this.name,
                         parent_email: this.email,
-                        auth_id: this.authID, 
+                        auth_id: this.authID,
                         message: simplified
                     });
                     console.log("✅ Sent to Kafka");
